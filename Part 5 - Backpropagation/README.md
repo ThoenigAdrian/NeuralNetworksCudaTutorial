@@ -108,5 +108,14 @@ Ok to summarize the gradient computation can be split into the following parts:
 Alright now we have all the ingredients to implement the full algorithm. We just need to apply step 2 and step 3 in a loop until we reach the beginning of the neural network.
 
 
+## 3. Backpropagation Parallelization Strategy
 
+Now that we know what needs to be done. We can think about how to parallelize our task. The most important and most obvious parallelization is to leverage that each input can be processed independently from all the other inputs. So this is very good and easy to parallelize . I will introduce you now to the concept of CUDA Grids. Until now we only used a single thread Block. The issue with Thread Blocks is that they are usually limited to 1024 threads. And 1024 threads is not really enough for us. Since our current implementation uses 1 thread per neuron and one for each input the maximum we would be able to have is a neural network with 36 neurons per layer and 36 batch size. (Cause 36*36 is 1024)
+In CUDA you can launch multiple of these blocks though which is called a Grid.
+Here is a depiction of how we will utilize this grid for our problem. Every Thread inside a Block takes care of one neuron and every block inside the grid takes care of one input of the batch.
+Here is an image on how it compares to what we had before. The main difference is before we only used a single block now we will use multiple blocks.
+The second difference is the logical distribution of threads. Before we had a 2 dimensional array of threads where the position of a thread, along the x axis was the neuron index in a layer.
+And the position of a thread along the y axis was the  input index.
+
+The reason why the new approach is better is because the hardware and programming model was designed in that way to have blocks compute independent work and threads inside a block to cooperate.  Additionally, there is no limit on how many blocks can be launched inside 
 
