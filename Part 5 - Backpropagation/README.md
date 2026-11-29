@@ -58,6 +58,7 @@ The gradient for the next weight (w_21) can be computed by multiplying activatio
 Gradient of w_31 can be computed by activation of neuron 1 in the previous layer times the gradient of the bias of neuron 3  in the current layer. 
 
 <img width="1151" height="661" alt="vid" src="https://github.com/user-attachments/assets/713be12b-79ef-479a-afc1-719ea18aef03" />
+<img width="915" height="128" alt="bpfc00" src="https://github.com/user-attachments/assets/fa26ee33-e875-49b5-b251-75828a20b274" />
 
 **Summary**
 
@@ -70,4 +71,29 @@ Allright so we had a look at how to compute the gradient for a few selected weig
 
 
 <img width="1338" height="201" alt="muli_g_w" src="https://github.com/user-attachments/assets/25d34759-a6ba-4087-b951-17d6a7232ccf" />
+
+### 2.3 Going Backwards
+
+Now I will explain how we can go backwards. We want to answer the question what influence do the neurons of the previous layer have. For the first neuron in the layer before I marked all the paths it influences the output layer. Which is through all the outgoing weights. 
+
+<img width="826" height="792" alt="bp2_2" src="https://github.com/user-attachments/assets/fda3cc1c-33ae-4fd6-b6be-2bc51c2ac875" />
+
+
+To compute the gradient of this neuron we multiply the gradient of the output neuron with the value of the weight. 
+But we have multiple paths. So we need to sum them up so the full equation here is:
+
+<img width="915" height="128" alt="bpfc00" src="https://github.com/user-attachments/assets/34e15b3b-9d49-4f59-9802-c736c940ce83" />
+
+
+This gives us the gradient with respect to the activation of this neuron.
+
+However what we really care is not the gradient of the activation but the gradient of the bias (since that's a learnable parameter). 
+So we need to think how the bias and the activation is related.
+The bias and the activation relate in the following way:  **activation = sigmoid(w*x + b)** 
+
+
+So we also need to include the derivative of the sigmoid function in order to get the correct gradient of the weight.
+<img width="1199" height="191" alt="bpfc0" src="https://github.com/user-attachments/assets/95c0cfd4-b88f-4914-a4a7-9af9273f86e2" />
+which solves to:
+<img width="1364" height="140" alt="bpfc1" src="https://github.com/user-attachments/assets/df6a0100-35b0-46e1-86df-8563d0c9057e" />
 
