@@ -97,3 +97,16 @@ So we also need to include the derivative of the sigmoid function in order to ge
 which solves to:
 <img width="1364" height="140" alt="bpfc1" src="https://github.com/user-attachments/assets/df6a0100-35b0-46e1-86df-8563d0c9057e" />
 
+### 2.4 Summary
+
+Ok to summarize the gradient computation can be split into the following parts:
+
+1.	Compute gradients of the output neurons (defined by loss function) for every input individually
+2.	Compute gradients of weights once you have gradients of bias for each input individually
+3.	Compute gradients of bias of previous layer
+
+Alright now we have all the ingredients to implement the full algorithm. We just need to apply step 2 and step 3 in a loop until we reach the beginning of the neural network.
+
+
+
+
