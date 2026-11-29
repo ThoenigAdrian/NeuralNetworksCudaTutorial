@@ -1,7 +1,7 @@
 > [!WARNING]
 > 🚧 **Work in Progress**
 >
-> Part 5 written is still in progress , video is finished. Written github readme blog post will be finished by 16.11
+> Part 5 written is still in progress , video is finished. Written github readme blog post will be finished soon
 
 # Part 5 - Backpropagation
 
@@ -34,4 +34,37 @@ In the current image we can see only one output neuron.
 
 Each neuron has its own target and it’s own activation.
 We compute all the gradients for all the biases.
-For every neuron we use it desired target and it’s current activation value.
+For every neuron we use it's desired target and it’s current activation value.
+
+<img width="1102" height="462" alt="vid (3)" src="https://github.com/user-attachments/assets/77fedfe5-f3ac-467d-9d87-d20b94c77ac4" />
+
+**Multiple Input Target Pairs**
+
+Additionally, we need to do this for every input to be more precise for every input target pair (dapoint int the training data). 
+Now it looks like a matrix. From left to right we go from input 1 to input 3 from top to bottom we go from neuron 1 to neuron 3.
+
+<img width="2112" height="513" alt="vid (4)" src="https://github.com/user-attachments/assets/7fbe4b9b-76e6-4048-ab49-c436cb221986" />
+
+### 2.2 Gradients of Weights
+Now that we have our initial gradients we can compute the gradients of the weights. Every weight connects one neuron from the previous layer to a neuron of the current layer so in this example the gradient of the weight w11 can be computed by multipleying activation value of neuron 1 in the previous layer with the gradient of the bias of neuron 1 in the current layer.
+
+<img width="1263" height="661" alt="vid (5)" src="https://github.com/user-attachments/assets/71740522-2384-4205-b079-2884cfdd76b3" />
+
+
+The gradient for the next weight (w_21) can be computed by multiplying activation of neuron 1 in the previous layer with the gradient of the bias of neuron 2 in the current layer. 
+
+<img width="1151" height="662" alt="vid (6)" src="https://github.com/user-attachments/assets/9781b015-4d9c-4a2b-bbb3-2365f6a74e96" />
+
+Gradient of w_31 can be computed by activation of neuron 1 in the previous layer times the gradient of the bias of neuron 3  in the current layer. 
+
+<img width="1151" height="661" alt="vid" src="https://github.com/user-attachments/assets/713be12b-79ef-479a-afc1-719ea18aef03" />
+
+**Summary**
+<img width="1000" height="500" alt="high_res_grad_weight" src="https://github.com/user-attachments/assets/05066db8-b767-4b14-88e7-3720cc80b9f8" />
+
+The gradient of the weight can be computed by activation value of its neuron in the previous layer times the gradient of the bias of its other neuron in the current layer. 
+Allright so we had a look at how to compute the gradient for a few selected weights but remember we pass multiple inputs through the neural network at once so every weight therefore has one gradient with respect to one input.
+
+
+<img width="1338" height="201" alt="muli_g_w" src="https://github.com/user-attachments/assets/25d34759-a6ba-4087-b951-17d6a7232ccf" />
+
