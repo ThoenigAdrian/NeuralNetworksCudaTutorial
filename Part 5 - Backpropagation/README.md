@@ -110,12 +110,35 @@ Alright now we have all the ingredients to implement the full algorithm. We just
 
 ## 3. Backpropagation Parallelization Strategy
 
-Now that we know what needs to be done. We can think about how to parallelize our task. The most important and most obvious parallelization is to leverage that each input can be processed independently from all the other inputs. So this is very good and easy to parallelize . I will introduce you now to the concept of CUDA Grids. Until now we only used a single thread Block. The issue with Thread Blocks is that they are usually limited to 1024 threads. And 1024 threads is not really enough for us. Since our current implementation uses 1 thread per neuron and one for each input the maximum we would be able to have is a neural network with 36 neurons per layer and 36 batch size. (Cause 36*36 is 1024)
-In CUDA you can launch multiple of these blocks though which is called a Grid.
+Now that we know what needs to be done. We can think about how to parallelize our task. The most important and most obvious parallelization is to leverage that each input can be processed independently from all the other inputs. So this is very good and easy to parallelize . I will introduce you now to the concept of **CUDA Grids** . 
+
+Until now we only used a **single thread Block** The issue with Thread Blocks is that they are usually limited to 1024 threads. 
+
+<img width="1178" height="591" alt="grafik" src="https://github.com/user-attachments/assets/135af33f-7d97-479e-9a45-c46ba25ceb27" />
+
+
+But 1024 threads is not really enough for us. Since our current implementation uses 1 thread per neuron and one for each input the maximum we would be able to have is a neural network with 36 neurons per layer and 36 batch size. (Cause 36*36 is 1024)
+In CUDA you can launch multiple of these blocks through which is called a **Grid** (CUDA Grid)
+
+<img width="621" height="447" alt="CUDA Grid" src="https://github.com/user-attachments/assets/88372e48-d5cb-473c-9b75-d4b855e20cd7" />
+
+
 Here is a depiction of how we will utilize this grid for our problem. Every Thread inside a Block takes care of one neuron and every block inside the grid takes care of one input of the batch.
-Here is an image on how it compares to what we had before. The main difference is before we only used a single block now we will use multiple blocks.
+
+<img width="1636" height="250" alt="cuda_grid_dimensions" src="https://github.com/user-attachments/assets/4d1fe820-029c-45b8-94e2-5e8494d96c97" />
+
+### 3.1 Grids vs Blocks
+
+The main difference is before we only used a single block now we will use multiple blocks.
 The second difference is the logical distribution of threads. Before we had a 2 dimensional array of threads where the position of a thread, along the x axis was the neuron index in a layer.
 And the position of a thread along the y axis was the  input index.
 
+<img width="2370" height="711" alt="grid_before_after" src="https://github.com/user-attachments/assets/43001434-9ffc-4912-8847-2b1dae626b94" />
+
 The reason why the new approach is better is because the hardware and programming model was designed in that way to have blocks compute independent work and threads inside a block to cooperate.  Additionally, there is no limit on how many blocks can be launched inside 
+
+Here is a quote from the official CUDA Documentation
+
+<img width="1491" height="866" alt="grafik" src="https://github.com/user-attachments/assets/e3ac5069-bac2-450d-b1f4-c083ba73d9e4" />
+
 
