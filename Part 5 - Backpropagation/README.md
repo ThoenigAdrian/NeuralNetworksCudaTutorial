@@ -139,6 +139,25 @@ The reason why the new approach is better is because the hardware and programmin
 
 Here is a quote from the official CUDA Documentation
 
-<img width="1491" height="866" alt="grafik" src="https://github.com/user-attachments/assets/e3ac5069-bac2-450d-b1f4-c083ba73d9e4" />
+<img width="1491" height="866" alt="grafik" src="https://github.com/user-attachments/assets/<img width="2905" height="1383" alt="gradients_datastructure_biases" src="https://github.com/user-attachments/assets/440c22ad-5ad3-471b-a7b2-ffa92fc3e0d7" />
+e3ac5069-bac2-450d-b1f4-c083ba73d9e4" />
+
+## 4. Datastructures
+
+Let's talk about new datastructures. Most of the datastructures we already have but we need  2 new Datastructures.
+
+1. Datastructure for the Gradients of the biases
+2. Datastructures for the Gradients of the weights
+## 4.1 Gradients for Biases
+
+![Uploading gradients_datastructure_biases.png…]()
 
 
+First we make sure we can store all the gradients for the biases. Look at the following network we have 1 input layer and 2 hidden layers and one output layer. In this example we therefore have 6 biases in the first hidden layer 4 biases in the 2nd hidden layer and 1 bias in the output layer. Totalling 11 biases. However we also have multiple inputs therefore we need to multiply this total number of biases with the batch size. In the current image I used 2 inputs so totalling up to 22 floating point numbers we have to store.
+
+## 4.2 Gradients for the Weights
+
+<img width="4684" height="2625" alt="gradients_datastructure_weights" src="https://github.com/user-attachments/assets/5d3a9f4e-05f7-4e27-a1c7-9ecca1bcb32d" />
+
+
+Now let’s take care of the weights we , same network here between the input layer and first hidden layer we have 48 weights because 8 * 6 is 48 . Between the first hidden layer and the second hidden layer we have 24 weights because 6 * 4  is 24. And between the 2nd hidden layer and the output layer we have 4 weights because of 4 * 1 is 4 . Totalling up to 76 weights. But again since we have one gradient per weight for every input we need to multiply this number by the batch size in the current image we use 2 inputs so totalling up to 152 floating point number we need to store.
