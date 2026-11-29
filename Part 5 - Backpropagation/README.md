@@ -60,9 +60,12 @@ Gradient of w_31 can be computed by activation of neuron 1 in the previous layer
 <img width="1151" height="661" alt="vid" src="https://github.com/user-attachments/assets/713be12b-79ef-479a-afc1-719ea18aef03" />
 
 **Summary**
-<img width="1000" height="500" alt="high_res_grad_weight" src="https://github.com/user-attachments/assets/05066db8-b767-4b14-88e7-3720cc80b9f8" />
 
 The gradient of the weight can be computed by activation value of its neuron in the previous layer times the gradient of the bias of its other neuron in the current layer. 
+
+<img width="500" alt="high_res_grad_weight" src="https://github.com/user-attachments/assets/05066db8-b767-4b14-88e7-3720cc80b9f8" />
+
+
 Allright so we had a look at how to compute the gradient for a few selected weights but remember we pass multiple inputs through the neural network at once so every weight therefore has one gradient with respect to one input.
 
 
