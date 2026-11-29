@@ -139,8 +139,7 @@ The reason why the new approach is better is because the hardware and programmin
 
 Here is a quote from the official CUDA Documentation
 
-<img width="1491" height="866" alt="grafik" src="https://github.com/user-attachments/assets/<img width="2905" height="1383" alt="gradients_datastructure_biases" src="https://github.com/user-attachments/assets/440c22ad-5ad3-471b-a7b2-ffa92fc3e0d7" />
-e3ac5069-bac2-450d-b1f4-c083ba73d9e4" />
+<img width="1491" height="866" alt="grafik" src="https://github.com/user-attachments/assets/e3ac5069-bac2-450d-b1f4-c083ba73d9e4" />
 
 ## 4. Datastructures
 
