@@ -150,7 +150,8 @@ Let's talk about new datastructures. Most of the datastructures we already have 
 2. Datastructures for the Gradients of the weights
 ## 4.1 Gradients for Biases
 
-![Uploading gradients_datastructure_biases.png…]()
+<img width="2905" height="1383" alt="gradients_datastructure_biases" src="https://github.com/user-attachments/assets/92ae4d46-a7eb-413d-bf74-8aed9136cf25" />
+
 
 
 First we make sure we can store all the gradients for the biases. Look at the following network we have 1 input layer and 2 hidden layers and one output layer. In this example we therefore have 6 biases in the first hidden layer 4 biases in the 2nd hidden layer and 1 bias in the output layer. Totalling 11 biases. However we also have multiple inputs therefore we need to multiply this total number of biases with the batch size. In the current image I used 2 inputs so totalling up to 22 floating point numbers we have to store.
