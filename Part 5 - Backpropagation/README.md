@@ -260,7 +260,7 @@ This includes:
 +	const size_t bytes_gradients_weights = sizeof(float) * nr_weights * NR_INPUTS;
 ```
 
-### 5. Allocating the device memory via cudaMalloc
+**Allocating the device memory via cudaMalloc**
 
 `kernel.cu` · line 116
 
@@ -276,7 +276,7 @@ This includes:
  	// Copy data from CPU Memory to GPU Memory
 ```
 
-### 6. And initializing the device memory with all 0.0s
+**And initializing the device memory with all 0.0s**
 
 We can initialize the device memory to all 0 via copying the contents of the host since we already set that to 0.
 
@@ -297,7 +297,7 @@ We can initialize the device memory to all 0 via copying the contents of the hos
 
 
 
-### Copy the gradients back after the kernel finishes
+**Copy the gradients back after the kernel finishes**
 
 Ok and one final thing regarding our new gradient memory we need to do before we forget is to tranfer the values back after the kernel call and free the memory.
 
@@ -316,7 +316,7 @@ Ok and one final thing regarding our new gradient memory we need to do before we
 
 Now that we have prepared all this memory for the gradients, the only thing left, is to pass them to the CUDA Kernel call.
 
-### Free the device buffers after the copy
+**Free the device buffers after the copy**
 
 `kernel.cu` · line 139
 
@@ -333,7 +333,7 @@ Now that we have prepared all this memory for the gradients, the only thing left
  	int z_offset = 0;
 ```
 
-### Free the host buffers before leaving `main`
+**Free the host buffers before leaving `main`**
 
 `kernel.cu` · line 179
 
