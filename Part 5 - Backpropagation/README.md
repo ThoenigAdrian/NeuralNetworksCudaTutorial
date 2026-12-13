@@ -164,10 +164,10 @@ Now let’s take care of the weights between the input layer and first hidden la
 
 ## 5 Code
 
-Let’s change the code and add the new memory regions for the gradients. First we change the kernel name to feed_forward_and_backprop.
+Let’s change the code and add the new memory regions for the gradients. 
 
-### Rename the kernel definition
-
+### 5.1 Kernel definition
+First we change the kernel name to feed_forward_and_backprop.
 `kernel.cu` · line 17
 
 ```diff
@@ -180,21 +180,7 @@ Let’s change the code and add the new memory regions for the gradients. First 
  	int layer_offset_z = 0;
 ```
 
-### Use the new name at the launch site
-
-`kernel.cu` · line 128
-
-```diff
- 	// Call cuda kernel
- 	int nr_threads_x_dimension = *std::max_element(shape + 1, shape + shape_length);
- 	dim3 thread_block_dimensions(nr_threads_x_dimension, NR_INPUTS);
--	multiple_inputs << <1, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length);
-+	feed_forward_and_backprop << <1, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length);
-```
-
-Next we add the argument for the gradients of the biases and weights to the kernel.
-
-### Add the two gradient pointers to the kernel signature
+Next we add the parameters for the gradients of the biases and weights to the kernel.
 
 `kernel.cu` · line 17
 
@@ -205,11 +191,19 @@ Next we add the argument for the gradients of the biases and weights to the kern
  	int id = threadIdx.x;
 ```
 
+### 5.2 Memory Allocation
 Next we add in all the code so we can allocate the memory for the gradients in the main function.
 
 This includes:
+1.	Getting the host memory
+2.	Initializing the gradients to 0.0f
+3.	Defining pointers to device memory
+4.	Computing the number of bytes we need
+5.	Allocating the device memory via cudaMalloc
+6.	And initializing the device memory with all 0.0s by copying the values of the host.
 
-### 1. Getting the host memory
+
+**Getting the host memory**
 
 `kernel.cu` · line 98
 
@@ -221,7 +215,7 @@ This includes:
 +	float *host_gradients_weights = new float[nr_weights * NR_INPUTS];
 ```
 
-### 2. Initializing the gradients to 0.0f
+**Initializing the gradients to 0.0f**
 
 `kernel.cu` · line 98
 
@@ -235,7 +229,7 @@ This includes:
 +	float *host_gradients_weights = new float[nr_weights * NR_INPUTS] {0.0f};
 ```
 
-### 3. Defining pointers to device memory
+**Defining pointers to device memory**
 
 `kernel.cu` · line 110
 
@@ -248,7 +242,11 @@ This includes:
  	cudaMalloc(&d_weights, bytes_weights);
 ```
 
-### 4. Computing the number of bytes we need which is nr_weights * nr_inputs * sizeof(float) and for the biases nr_biases * nr_inputs * sizeof(float)
+**Computing the number of bytes**
+
+ Which for the weights can be computed via: `nr_weights * nr_inputs * sizeof(float)`
+ 
+ and for the biases: `nr_biases * nr_inputs * sizeof(float)`
 
 `kernel.cu` · line 106
 
@@ -278,7 +276,9 @@ This includes:
  	// Copy data from CPU Memory to GPU Memory
 ```
 
-### 6. And initializing the device memory with all 0.0s by copying the values of the host.
+### 6. And initializing the device memory with all 0.0s
+
+We can initialize the device memory to all 0 via copying the contents of the host since we already set that to 0.
 
 `kernel.cu` · line 123
 
@@ -295,9 +295,11 @@ This includes:
  	// Call cuda kernel
 ```
 
-Ok and one final thing regarding our new gradient memory we need to do before we forget is to tranfer the values back after the kernel call and free the memory.
+
 
 ### Copy the gradients back after the kernel finishes
+
+Ok and one final thing regarding our new gradient memory we need to do before we forget is to tranfer the values back after the kernel call and free the memory.
 
 `kernel.cu` · line 132
 
@@ -310,6 +312,9 @@ Ok and one final thing regarding our new gradient memory we need to do before we
 
  	// Free our memory
 ```
+
+
+Now that we have prepared all this memory for the gradients, the only thing left, is to pass them to the CUDA Kernel call.
 
 ### Free the device buffers after the copy
 
@@ -341,39 +346,12 @@ Ok and one final thing regarding our new gradient memory we need to do before we
  	return 0;
  }
 ```
+### 5.3 Kernel Call
 
 Now that we have prepared all this memory for the gradients, the only thing left, is to pass them to the CUDA Kernel call.
-
-### Pass the device pointers to the kernel
-
-`kernel.cu` · line 128
-
-```diff
- 	// Call cuda kernel
- 	int nr_threads_x_dimension = *std::max_element(shape + 1, shape + shape_length);
- 	dim3 thread_block_dimensions(nr_threads_x_dimension, NR_INPUTS);
--	feed_forward_and_backprop << <1, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length);
-+	feed_forward_and_backprop << <1, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length, d_gradients, d_gradients_weights);
-```
-
-And while we are already at the topic of calling the kernel before we discussed that we are going to change the Parallelization Strategy to have 1 Block per Input and one thread per neuron in each block. Before we had a two dimensional block where on the y dimension we had the inputs and on the x dimension we had the neurons. Now we just use 1 dimensional block and a one dimension grid The size of the grid is measured in blocks and is therefore equal to the batch size.
-
-### Set the grid size to the number of inputs
-
-`kernel.cu` · line 128
-
-```diff
- 	// Call cuda kernel
- 	int nr_threads_x_dimension = *std::max_element(shape + 1, shape + shape_length);
- 	dim3 thread_block_dimensions(nr_threads_x_dimension, NR_INPUTS);
--	feed_forward_and_backprop << <1, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length, d_gradients, d_gradients_weights);
-+	dim3 grid_dimensions(NR_INPUTS);
-+	feed_forward_and_backprop << <grid_dimensions, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length, d_gradients, d_gradients_weights);
-```
+And while we are already at the topic of calling the kernel before we discussed that we are going to change the Parallelization Strategy to have 1 Block per Input and one thread per neuron in each block. Before we had a two dimensional block where on the y dimension we had the inputs and on the x dimension we had the neurons. Now we just use 1 dimensional block and a one dimension grid The size of the grid is measured in blocks and is therefore equal to the batch size.  
 
 The thread block dimensions got simpler since now we only use 1 active dimension which is the x dimension and which is equal to the number of neurons the largest layer has.
-
-### Size each block for the widest layer it computes
 
 `kernel.cu` · line 127
 
@@ -385,6 +363,7 @@ The thread block dimensions got simpler since now we only use 1 active dimension
  	dim3 grid_dimensions(NR_INPUTS);
  	feed_forward_and_backprop << <grid_dimensions, thread_block_dimensions >> > (d_weights, d_biases, d_z, d_activations, d_shape, shape_length, d_gradients, d_gradients_weights);
 ```
+### 5.4 Kernel Changes
 
 ### Place the first computed activations after the whole input batch
 
