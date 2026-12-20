@@ -333,23 +333,12 @@ Now that we have prepared all this memory for the gradients, the only thing left
  	int z_offset = 0;
 ```
 
-**Free the host buffers before leaving `main`**
 
-`kernel.cu` · line 179
-
-```diff
- 	getchar();
-
-
-+	delete[] host_gradients;
-+	delete[] host_gradients_weights;
- 	return 0;
- }
-```
 ### 5.3 Kernel Call
 
 Now that we have prepared all this memory for the gradients, the only thing left, is to pass them to the CUDA Kernel call.
 And while we are already at the topic of calling the kernel before we discussed that we are going to change the Parallelization Strategy to have 1 Block per Input and one thread per neuron in each block. Before we had a two dimensional block where on the y dimension we had the inputs and on the x dimension we had the neurons. Now we just use 1 dimensional block and a one dimension grid The size of the grid is measured in blocks and is therefore equal to the batch size.  
+<img width="2370" height="711" alt="grid_before_after" src="https://github.com/user-attachments/assets/347b1f5c-badf-4aff-aad6-ec9433535ce8" />
 
 The thread block dimensions got simpler since now we only use 1 active dimension which is the x dimension and which is equal to the number of neurons the largest layer has.
 
@@ -365,11 +354,134 @@ The thread block dimensions got simpler since now we only use 1 active dimension
 ```
 ### 5.4 Kernel Changes
 
-### Place the first computed activations after the whole input batch
+#### 5.4.1 Initial Gradients
+So now we start with the gradient of the output neurons. As we discussed before in the theoretical math section . We can assume that the gradients of the output neurons are activation – target value.
+Where target value comes from our training data basically. It’s just what the output of the neuron should be. 
+
+So basically we just do: gradient = activation – target
+<img width="1000"  alt="b1codesyntaxhighlighting" src="https://github.com/user-attachments/assets/359c1c7f-e519-404c-92a1-66d2f9099574" />
+Let’s explain how the indexing works. 
+We have the gradients_offset_table which points us into the beginning of the memory region for the for the given layer. Insert Image .
+
+The second part of the indexing equation `blockIdx.x*output_neurons` points us into the beginning of the memory region for the given INPUT. Remember the blockIdx.x variable is basically our input number.
+And the `threadIdx.x is` for the neuron nr. 
+
+The indexing for the target values works the same way but since we don’t have layers here we just drop the first term of the indexing equation which is the offset_table. 
+<img width="963" height="302" alt="target_datastructure drawio" src="https://github.com/user-attachments/assets/510e7efd-ea9c-4acd-b731-c6bd390eec9d" />
+
+#### 5.4.2 Going Backwards - Computing Gradients for all Layers
+
+The next part is the backpropagating through all the layers so we can obtain the gradients for all the biases of the previous layers.
+So now we iterate through all the layers starting with the second last. 
+
+```diff
++	for (int layer = shape_length - 2; layer > 0; layer--)
++	{
++		// BP 2 + 3
++		if (threadIdx.x < shape[layer])
++		{
++            float grad = 0.0f;
++			int c = gradients_offset_table[layer - 1] + blockIdx.x * shape[layer] + threadIdx.x;;
++			for (int higher_layer_neuron_nr = 0; higher_layer_neuron_nr < shape[layer+1]; higher_layer_neuron_nr++)
++			{
++				int a = gradients_offset_table[layer] + higher_layer_neuron_nr + blockIdx.x * shape[layer + 1];
++				int b = wm_offset_table[layer] + higher_layer_neuron_nr * shape[layer] + threadIdx.x;
++				grad += gradients[a] * weight_matrix[b];
++			}
++            float activation = activation_values[activation_offset_table[layer] + threadIdx.x + blockIdx.x * shape[layer]];
++			float sig_strich = activation * (1 - activation);
++			gradients[c] = grad * sig_strich;
++		}
++		__syncthreads();
++	}
+```
+
+We have the if statement to make sure only threads which have an associated neuron execute code. We initialize a local gradient variable to zero. And then we add up all the gradients multiplied by their respective weight of the next layer. 
+<img width="826" height="792" alt="bp2_2" src="https://github.com/user-attachments/assets/eb0e820a-937f-4798-afd0-a92d65a06608" />
+
+
+Then we compute the gradient of the activation function which for sigmoid is `activation * 1 – activation`  and move the freshly computed gradient into global memory . After backpropgating through one layer we need to `__synchtreads()` to make sure all the gradients have been calculated before we move one layer back. 
+
+```cpp
+{
+    ....
+    float activation = activation_values[activation_offset_table[layer] + threadIdx.x + blockIdx.x * shape[layer]];
+    float sig_strich = activation * (1 - activation);
+    gradients[c] = grad * sig_strich;
+}
+__syncthreads();
+```
+
+#### 5.4.3 Gradients for the weights  
+
+Alright next we need to compute the gradients for the weights. It’s very easy to compute it’s just activation of the incoming neuron of the weight times the gradient of the output neuron the weight is connected to.
+
+<img width="1263" height="661" alt="vid (5)" src="https://github.com/user-attachments/assets/df8efc7e-90b5-4043-b354-ee9939dc42af" />
+
+```cpp
+	// BP4 
+	for (int layer = 0; layer < shape_length - 1; layer++)
+	{
+		int nr_weights = shape[layer] * shape[layer + 1];
+		// for each weight one thread
+		if (threadIdx.x < nr_weights)
+		{			
+			gradients_weights[wm_offset_table[layer] * gridDim.x + blockIdx.x * nr_weights + threadIdx.x] = 
+				activation_values[activation_offset_table[layer] + blockIdx.x * shape[layer] + threadIdx.x % shape[layer]] * 
+				gradients[gradients_offset_table[layer] + blockIdx.x * shape[layer + 1] + threadIdx.x / shape[layer]];
+		}
+	}
+```
+
+The indexing works the following way: We have the weight matrix offset table which points us into the correct layer. The weight matrix offset table does NOT give us the correct index for the array where we store the gradients of the weights since we store multiple gradients for all the weights. This is because we have multiple inputs , therefore we need to multiply it with gridDim.x  which corresponds to the number of inputs. 
+The second term is blockIdx.x * nr_weights which moves us to the correct input. Nr_weights corresponds to the number of weights in the current layer.
+And finally we index by threadIdx.x to give each thread one weight.
+In order to get the correct activation value we use a offset table , then we index by input via blockIdx.x * shape[layer]  and then we do a module operation on the threadIdx.x by the shape[layer].
+The indexing for the gradients of the bias works in the same fashion. First layer offset , then input offset but this time we use the neuron count of the next layer. And then we devide the threadIdx.x by the shape of the previous layer.
+
+Since this can be a bit hard to visualize I made an overview:
+Let’s assume we have a 4 by 3 layer. 4 input neuron and 3 output neurons.
+And now for each thread we will compute the Activation index and gradient bias index.
+We Start with 0. 0 mod 4 is 0 . 0 divided by 4 is also 0 . 
+1 mod 4 is 1. 1 divided by 4 is 0 since we are doing integer division.
+2 mod 4 is 2 . 2 divided by 4 is still 0 . 
+3 mod 4 is 3 . 3 divided by 4 is still 0 .
+Ok now for threadIdx.x being 4 . 
+4 mod 4 is 0 
+4 / 4 is 1 
+Gradient_weight_index = threadIdx.x	Activation index = threadIdx.x%shape[layer]	Gradient Bias Index = threadIdx.x/shape[layer]
+0	0	0
+1	1	0
+2	2	0
+3	3	0
+4	0	1
+5	1	1
+6	2	1
+7	3	1
+8	0	2
+9	1	2
+10	2	2
+11	3	2
+
+Alright let’s finish the rest of the table.
+Now let’s look if that makes sense. Our memory layout is structured in the following hierarchy.
+Biggest Chunk are layers, Then the next biggest chunk are inputs. And finally individual neurons.
+
+So now let’s go through the table and visualize every memory access. And also, color it in the network. I will use color green for the bias gradient, red for the weight gradient and blue for the activation of the neuron.
+[show indexing again]
+
+
+## 5.8 Summary 
+
+Let’s summarize what we did: We implemented the backpropagation algorithm. We started with the gradients of the output layer, then went backwards layer by layer for all the biases. After that we computed the gradients for all the weights. Now we have gradients for every input target pair. With these gradients, we can do gradient descent which we will cover in the next video.
+
+<img width="1050" height="851" alt="grad_desc" src="https://github.com/user-attachments/assets/85c08ca2-99e1-4f53-822e-53f14b3aa087" />
+
 
 `kernel.cu` · line 26
 
 ```diff
+
  	// Define offset for the current layer
  	int layer_offset_z = 0;
  	int layer_offset_b = 0;
