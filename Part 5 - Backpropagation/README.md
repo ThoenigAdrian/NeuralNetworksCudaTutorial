@@ -372,6 +372,8 @@ The thread block dimensions got simpler since now we only use 1 active dimension
 
 ### Stop the forward loop at the last layer transition
 
+This is a bugfix from the previous version of the code. 
+
 `kernel.cu` · line 28
 
 ```diff
