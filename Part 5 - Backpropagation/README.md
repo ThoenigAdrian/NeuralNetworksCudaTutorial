@@ -460,7 +460,6 @@ And now for each thread we will compute the Activation index and gradient bias i
 | Gradient_weight_index = `threadIdx.x` | Activation index = `threadIdx.x%shape[layer]` | Gradient Bias Index = `threadIdx.x/shape[layer]` |
 | ---: | ---: | ---: |
 | 0 <img width="3000" height="1380" alt="bp4-index-0" src="https://github.com/user-attachments/assets/6c89f09f-53a9-4c5a-8cd7-43306e886134" /> | 0 | 0 |
-
 | 1 <img width="3000" height="1380" alt="bp4-index-1" src="https://github.com/user-attachments/assets/0b931acf-bfeb-4c62-aa85-8f0211d7455a" /> | 1 | 0 |
 | 2 <img width="3000" height="1380" alt="bp4-index-2" src="https://github.com/user-attachments/assets/1e9fc53a-aaf3-4d68-8b6e-c14915f80a94" /> | 2 | 0 |
 | 3 <img width="3000" height="1380" alt="bp4-index-3" src="https://github.com/user-attachments/assets/657e856c-19c5-4aba-8a06-b4679d3eaa49" /> | 3 | 0 |
