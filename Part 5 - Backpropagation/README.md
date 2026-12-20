@@ -433,35 +433,45 @@ Alright next we need to compute the gradients for the weights. It’s very easy 
 	}
 ```
 
-The indexing works the following way: We have the weight matrix offset table which points us into the correct layer. The weight matrix offset table does NOT give us the correct index for the array where we store the gradients of the weights since we store multiple gradients for all the weights. This is because we have multiple inputs , therefore we need to multiply it with gridDim.x  which corresponds to the number of inputs. 
+The indexing works the following way: We have the weight matrix offset table which points us into the correct layer. 
+
+<img width="1747" height="780" alt="grafik" src="https://github.com/user-attachments/assets/d9f1b58f-34fc-4dc1-ad09-ade56041b94f" />
+
+
+The weight matrix offset table alone does NOT give us the correct index for the array where we store the gradients of the weights since we store multiple gradients for all the weights. This is because we have multiple inputs, therefore we need to multiply it with gridDim.x  Which corresponds to the number of inputs. 
 The second term is blockIdx.x * nr_weights which moves us to the correct input. Nr_weights corresponds to the number of weights in the current layer.
+<img width="4684" height="2625" alt="grafik" src="https://github.com/user-attachments/assets/627e2b5e-6484-48b8-bed5-fa8f6e0bcb30" />
 And finally we index by threadIdx.x to give each thread one weight.
-In order to get the correct activation value we use a offset table , then we index by input via blockIdx.x * shape[layer]  and then we do a module operation on the threadIdx.x by the shape[layer].
+
+The way we can use threadIdx.x to automatically read the correct activation and gradient is a bit tricky.
+In order to get the correct activation value we use a offset table , then we index by input via `blockIdx.x * shape[layer]`  and then we do a module operation on the `threadIdx.x` by the `shape[layer]`.
 The indexing for the gradients of the bias works in the same fashion. First layer offset , then input offset but this time we use the neuron count of the next layer. And then we devide the threadIdx.x by the shape of the previous layer.
 
 Since this can be a bit hard to visualize I made an overview:
+
 Let’s assume we have a 4 by 3 layer. 4 input neuron and 3 output neurons.
+
+<img width="3000" height="1380" alt="bp4-index-0" src="https://github.com/user-attachments/assets/449b129d-8504-4227-8023-19e2f9166f10" />
+
+
 And now for each thread we will compute the Activation index and gradient bias index.
-We Start with 0. 0 mod 4 is 0 . 0 divided by 4 is also 0 . 
-1 mod 4 is 1. 1 divided by 4 is 0 since we are doing integer division.
-2 mod 4 is 2 . 2 divided by 4 is still 0 . 
-3 mod 4 is 3 . 3 divided by 4 is still 0 .
-Ok now for threadIdx.x being 4 . 
-4 mod 4 is 0 
-4 / 4 is 1 
-Gradient_weight_index = threadIdx.x	Activation index = threadIdx.x%shape[layer]	Gradient Bias Index = threadIdx.x/shape[layer]
-0	0	0
-1	1	0
-2	2	0
-3	3	0
-4	0	1
-5	1	1
-6	2	1
-7	3	1
-8	0	2
-9	1	2
-10	2	2
-11	3	2
+
+
+| Gradient_weight_index = `threadIdx.x` | Activation index = `threadIdx.x%shape[layer]` | Gradient Bias Index = `threadIdx.x/shape[layer]` |
+| ---: | ---: | ---: |
+| 0 <img width="3000" height="1380" alt="bp4-index-0" src="https://github.com/user-attachments/assets/6c89f09f-53a9-4c5a-8cd7-43306e886134" /> | 0 | 0 |
+
+| 1 <img width="3000" height="1380" alt="bp4-index-1" src="https://github.com/user-attachments/assets/0b931acf-bfeb-4c62-aa85-8f0211d7455a" /> | 1 | 0 |
+| 2 <img width="3000" height="1380" alt="bp4-index-2" src="https://github.com/user-attachments/assets/1e9fc53a-aaf3-4d68-8b6e-c14915f80a94" /> | 2 | 0 |
+| 3 <img width="3000" height="1380" alt="bp4-index-3" src="https://github.com/user-attachments/assets/657e856c-19c5-4aba-8a06-b4679d3eaa49" /> | 3 | 0 |
+| 4 <img width="3000" height="1380" alt="bp4-index-4" src="https://github.com/user-attachments/assets/695f5d46-6676-43a3-a7eb-a3a5c1639467" /> | 0 | 1 |
+| 5 <img width="3000" height="1380" alt="bp4-index-5" src="https://github.com/user-attachments/assets/fed44308-7ae0-45c7-8b9f-45af83f62f87" /> | 1 | 1 |
+| 6 <img width="3000" height="1380" alt="bp4-index-6" src="https://github.com/user-attachments/assets/262cd710-6f06-4ec4-9266-6367448418b9" /> | 2 | 1 |
+| 7 <img width="3000" height="1380" alt="bp4-index-7" src="https://github.com/user-attachments/assets/6a039d1b-11a6-4bce-8652-f749e13c909e" /> | 3 | 1 |
+| 8 <img width="3000" height="1380" alt="bp4-index-8" src="https://github.com/user-attachments/assets/6187498e-4d15-4827-ba91-7f159cc57309" /> | 0 | 2 |
+| 9 <img width="3000" height="1380" alt="bp4-index-9" src="https://github.com/user-attachments/assets/1bd6f534-fab6-4da1-8869-d8b56949f81f" /> | 1 | 2 |
+| 10 <img width="3000" height="1380" alt="bp4-index-10" src="https://github.com/user-attachments/assets/75a4a101-4126-4150-8c8c-ea5fe4f732b3" /> | 2 | 2 |
+| 11 <img width="3000" height="1380" alt="bp4-index-11" src="https://github.com/user-attachments/assets/5d8a8665-8572-41cf-a78c-716a6bea4fd5" /> | 3 | 2 |
 
 Alright let’s finish the rest of the table.
 Now let’s look if that makes sense. Our memory layout is structured in the following hierarchy.
