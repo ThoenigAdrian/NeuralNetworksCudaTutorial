@@ -354,6 +354,82 @@ The thread block dimensions got simpler since now we only use 1 active dimension
 ```
 ### 5.4 Kernel Changes
 
+
+#### 5.4.0 Adjustments due to different threading strategy 
+
+`kernel.cu` · line 26
+
+```diff
+
+ 	// Define offset for the current layer
+ 	int layer_offset_z = 0;
+ 	int layer_offset_b = 0;
+ 	int layer_offset_weights = 0;
+ 	int layer_offset_activations_input_layer = 0;
+-	int layer_offset_activations_current_layer = shape[0] * blockDim.y;
++	int layer_offset_activations_current_layer = shape[0] * gridDim.x;
+```
+
+### Stop the forward loop at the last layer transition
+
+`kernel.cu` · line 28
+
+```diff
+-	for (int shape_index = 0; shape_index < shape_length; shape_index++)
++	for (int shape_index = 0; shape_index < shape_length - 1; shape_index++)
+ 	{
+ 		// Other threads don't execute anything to avoid out of bounds access
+ 		if (id < shape[shape_index + 1])
+ 		{
+ 			int nr_inputs_to_this_layer = shape[shape_index];
+ 			int layer_size = shape[shape_index + 1];
+```
+
+### Use the block index to read the input and write its result
+
+`kernel.cu` · lines 39–48
+
+```diff
+ 			// w*x
+ 			for (int neuron_nr = 0; neuron_nr < nr_inputs_to_this_layer; neuron_nr++)
+ 			{
+-				z_values[layer_offset_z + threadIdx.y * layer_size + id] += weight_matrix[layer_offset_weights + (nr_inputs_to_this_layer)* id + neuron_nr] *
+-					activation_values[layer_offset_activations_input_layer + threadIdx.y * nr_inputs_to_this_layer + neuron_nr];
++				z_values[layer_offset_z + blockIdx.x * layer_size + id] += weight_matrix[layer_offset_weights + (nr_inputs_to_this_layer)* id + neuron_nr] *
++					activation_values[layer_offset_activations_input_layer + blockIdx.x * nr_inputs_to_this_layer + neuron_nr];
+ 			}
+
+ 			// w*x + b
+-			z_values[layer_offset_z + threadIdx.y * layer_size + id] += biases[layer_offset_b + id];
++			z_values[layer_offset_z + blockIdx.x * layer_size + id] += biases[layer_offset_b + id];
+
+ 			// sig(w*x + b)
+ 			// + shape[shape_index] => write activation values for next layer,instead of overwriting the input values
+-			activation_values[layer_offset_activations_current_layer + layer_size * threadIdx.y + id] = 1.0 / (1.0 + exp(-z_values[layer_offset_z + layer_size * threadIdx.y + id]));
++			activation_values[layer_offset_activations_current_layer + layer_size * blockIdx.x + id] = 1.0 / (1.0 + exp(-z_values[layer_offset_z + layer_size * blockIdx.x + id]));
+ 		}
+```
+
+### Advance the per-input arrays past the whole layer
+
+`kernel.cu` · lines 54–56
+
+```diff
+ 		// Important to do this outside the Memory Guard
+ 		layer_offset_weights += shape[shape_index] * shape[shape_index + 1];
+ 		layer_offset_b += shape[shape_index + 1];
+-		layer_offset_z += shape[shape_index + 1] * blockDim.y;
++		layer_offset_z += shape[shape_index + 1] * gridDim.x;
+ 		layer_offset_activations_input_layer = layer_offset_activations_current_layer;
+-		layer_offset_activations_current_layer += shape[shape_index + 1] * blockDim.y;
++		layer_offset_activations_current_layer += shape[shape_index + 1] * gridDim.x;
+
+ 		// Call syncthreads so we know that all threads have finished working on the current layer before we take care of the next layer
+ 		// Try removing this and guess what will happen.
+ 		__syncthreads();
+```
+
+
 #### 5.4.1 Initial Gradients
 So now we start with the gradient of the output neurons. As we discussed before in the theoretical math section . We can assume that the gradients of the output neurons are activation – target value.
 Where target value comes from our training data basically. It’s just what the output of the neuron should be. 
@@ -472,89 +548,10 @@ And now for each thread we will compute the Activation index and gradient bias i
 | 10 <img width="3000" height="1380" alt="bp4-index-10" src="https://github.com/user-attachments/assets/75a4a101-4126-4150-8c8c-ea5fe4f732b3" /> | 2 | 2 |
 | 11 <img width="3000" height="1380" alt="bp4-index-11" src="https://github.com/user-attachments/assets/5d8a8665-8572-41cf-a78c-716a6bea4fd5" /> | 3 | 2 |
 
-Alright let’s finish the rest of the table.
-Now let’s look if that makes sense. Our memory layout is structured in the following hierarchy.
-Biggest Chunk are layers, Then the next biggest chunk are inputs. And finally individual neurons.
-
-So now let’s go through the table and visualize every memory access. And also, color it in the network. I will use color green for the bias gradient, red for the weight gradient and blue for the activation of the neuron.
-[show indexing again]
-
+**Alright so this was the final change we needed for our KERNEL**
 
 ## 5.8 Summary 
 
 Let’s summarize what we did: We implemented the backpropagation algorithm. We started with the gradients of the output layer, then went backwards layer by layer for all the biases. After that we computed the gradients for all the weights. Now we have gradients for every input target pair. With these gradients, we can do gradient descent which we will cover in the next video.
 
 <img width="1050" height="851" alt="grad_desc" src="https://github.com/user-attachments/assets/85c08ca2-99e1-4f53-822e-53f14b3aa087" />
-
-
-`kernel.cu` · line 26
-
-```diff
-
- 	// Define offset for the current layer
- 	int layer_offset_z = 0;
- 	int layer_offset_b = 0;
- 	int layer_offset_weights = 0;
- 	int layer_offset_activations_input_layer = 0;
--	int layer_offset_activations_current_layer = shape[0] * blockDim.y;
-+	int layer_offset_activations_current_layer = shape[0] * gridDim.x;
-```
-
-### Stop the forward loop at the last layer transition
-
-`kernel.cu` · line 28
-
-```diff
--	for (int shape_index = 0; shape_index < shape_length; shape_index++)
-+	for (int shape_index = 0; shape_index < shape_length - 1; shape_index++)
- 	{
- 		// Other threads don't execute anything to avoid out of bounds access
- 		if (id < shape[shape_index + 1])
- 		{
- 			int nr_inputs_to_this_layer = shape[shape_index];
- 			int layer_size = shape[shape_index + 1];
-```
-
-### Use the block index to read the input and write its result
-
-`kernel.cu` · lines 39–48
-
-```diff
- 			// w*x
- 			for (int neuron_nr = 0; neuron_nr < nr_inputs_to_this_layer; neuron_nr++)
- 			{
--				z_values[layer_offset_z + threadIdx.y * layer_size + id] += weight_matrix[layer_offset_weights + (nr_inputs_to_this_layer)* id + neuron_nr] *
--					activation_values[layer_offset_activations_input_layer + threadIdx.y * nr_inputs_to_this_layer + neuron_nr];
-+				z_values[layer_offset_z + blockIdx.x * layer_size + id] += weight_matrix[layer_offset_weights + (nr_inputs_to_this_layer)* id + neuron_nr] *
-+					activation_values[layer_offset_activations_input_layer + blockIdx.x * nr_inputs_to_this_layer + neuron_nr];
- 			}
-
- 			// w*x + b
--			z_values[layer_offset_z + threadIdx.y * layer_size + id] += biases[layer_offset_b + id];
-+			z_values[layer_offset_z + blockIdx.x * layer_size + id] += biases[layer_offset_b + id];
-
- 			// sig(w*x + b)
- 			// + shape[shape_index] => write activation values for next layer,instead of overwriting the input values
--			activation_values[layer_offset_activations_current_layer + layer_size * threadIdx.y + id] = 1.0 / (1.0 + exp(-z_values[layer_offset_z + layer_size * threadIdx.y + id]));
-+			activation_values[layer_offset_activations_current_layer + layer_size * blockIdx.x + id] = 1.0 / (1.0 + exp(-z_values[layer_offset_z + layer_size * blockIdx.x + id]));
- 		}
-```
-
-### Advance the per-input arrays past the whole layer
-
-`kernel.cu` · lines 54–56
-
-```diff
- 		// Important to do this outside the Memory Guard
- 		layer_offset_weights += shape[shape_index] * shape[shape_index + 1];
- 		layer_offset_b += shape[shape_index + 1];
--		layer_offset_z += shape[shape_index + 1] * blockDim.y;
-+		layer_offset_z += shape[shape_index + 1] * gridDim.x;
- 		layer_offset_activations_input_layer = layer_offset_activations_current_layer;
--		layer_offset_activations_current_layer += shape[shape_index + 1] * blockDim.y;
-+		layer_offset_activations_current_layer += shape[shape_index + 1] * gridDim.x;
-
- 		// Call syncthreads so we know that all threads have finished working on the current layer before we take care of the next layer
- 		// Try removing this and guess what will happen.
- 		__syncthreads();
-```
